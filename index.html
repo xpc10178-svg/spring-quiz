@@ -1431,6 +1431,7 @@ button, input, select, textarea {
       <button class="nav-btn active" data-view="home">首页总览</button>
       <button class="nav-btn" data-view="seq">顺序刷题</button>
       <button class="nav-btn" data-view="shuffle">乱序刷题</button>
+      <button class="nav-btn" data-view="types">分题型练习</button>
       <button class="nav-btn" data-view="exam">模拟考试 <span id="navExamBadge" class="nav-badge exam-live hidden">进行中</span></button>
       <button class="nav-btn" data-view="mistakes">错题本 <span id="navWrongBadge" class="nav-badge hidden">0</span></button>
       <button class="nav-btn" data-view="favorites">收藏夹</button>
@@ -1508,7 +1509,7 @@ window.__SPRING_QUIZ_DATA__ = {"meta":{"title":"Spring 全栈期末复习习题�
 
   // Runtime application state
   const state = {
-    view: "home", // home | seq | shuffle | exam | mistakes | favorites
+    view: "home", // home | seq | shuffle | types | exam | mistakes | favorites
     filters: {
       chapter: "all",
       type: "all",
@@ -1948,6 +1949,9 @@ window.__SPRING_QUIZ_DATA__ = {"meta":{"title":"Spring 全栈期末复习习题�
     if (state.view === "home") {
       app.innerHTML = renderHomeView();
       bindHomeEvents();
+    } else if (state.view === "types") {
+      app.innerHTML = renderTypePracticeView();
+      bindTypePracticeEvents();
     } else if (state.view === "seq" || state.view === "shuffle" || state.view === "mistakes" || state.view === "favorites") {
       app.innerHTML = renderPracticeView(state.view);
       bindPracticeEvents(state.view);
@@ -2101,6 +2105,11 @@ window.__SPRING_QUIZ_DATA__ = {"meta":{"title":"Spring 全栈期末复习习题�
           "<h3>乱序刷题</h3>" +
           "<p>按当前筛选范围随机打乱题序，同时打乱单选题选项顺序并准确重映射答案，杜绝背位置。</p>" +
         "</div>" +
+        '<div class="mode-card" id="modeTypes">' +
+          '<div class="mode-icon" style="background:#ede9fe;color:#7c3aed">题</div>' +
+          "<h3>分题型练习</h3>" +
+          "<p>单独练单选题（150）、填空题（72）、简答题（49）或代码分析题（10），每类都可顺序或乱序练习。</p>" +
+        "</div>" +
         '<div class="mode-card" id="modeExam">' +
           '<div class="mode-icon" style="background:var(--warn-bg);color:var(--warn)">⏱</div>' +
           "<h3>模拟考试</h3>" +
@@ -2113,7 +2122,7 @@ window.__SPRING_QUIZ_DATA__ = {"meta":{"title":"Spring 全栈期末复习习题�
         "</div>" +
       "</section>" +
 
-      '<div class="section-header"><h2 class="section-title">题型分布（点击快速筛选）</h2></div>' +
+      '<div class="section-header"><h2 class="section-title">分题型练习（点击进入该题型）</h2></div>' +
       '<section class="type-grid">' + typeCardsHtml + "</section>" +
 
       '<div class="section-header">' +
@@ -2132,6 +2141,7 @@ window.__SPRING_QUIZ_DATA__ = {"meta":{"title":"Spring 全栈期末复习习题�
     byId("heroStartExam").onclick = function () { setView("exam"); };
     byId("modeSeq").onclick = function () { setView("seq", { resetFilters: true }); };
     byId("modeShuffle").onclick = function () { setView("shuffle", { resetFilters: true, reshuffle: true }); };
+    byId("modeTypes").onclick = function () { setView("types"); };
     byId("modeExam").onclick = function () { setView("exam"); };
     byId("modeMistakes").onclick = function () { setView("mistakes", { resetFilters: true }); };
     byId("statWrongCard").onclick = function () { setView("mistakes", { resetFilters: true }); };
@@ -2182,6 +2192,56 @@ window.__SPRING_QUIZ_DATA__ = {"meta":{"title":"Spring 全栈期末复习习题�
     });
   }
 
+  // ---------- TYPE PRACTICE VIEW ----------
+  function renderTypePracticeView() {
+    const descriptions = {
+      single: "四选一即时判分，适合快速过概念、注解和易混选项。",
+      fill: "逐空填写并智能核对，适合背注解、配置项和关键术语。",
+      short: "先自己作答，再看标准答案自评，适合背简答要点。",
+      code: "看代码写结果/补全逻辑，再对照答案自评，适合练代码分析。"
+    };
+    let cards = "";
+    ["single", "fill", "short", "code"].forEach(function (t) {
+      const qs = ALL_QUESTIONS.filter(function (q) { return q.type === t; });
+      const done = qs.filter(function (q) { return store.records[q.id] && store.records[q.id].attempts > 0; }).length;
+      const wrong = qs.filter(function (q) { return isInWrongBook(q.id); }).length;
+      const pct = qs.length ? Math.round((done / qs.length) * 100) : 0;
+      const tm = TYPE_META[t];
+      cards +=
+        '<section class="mode-card" style="cursor:default">' +
+          '<div class="mode-icon" style="background:' + tm.color + '1a;color:' + tm.color + '">' + tm.label.slice(0, 1) + "</div>" +
+          "<h3>" + tm.label + "（" + qs.length + " 题）</h3>" +
+          "<p>" + descriptions[t] + "</p>" +
+          '<div class="stat-sub">已练 ' + done + " / " + qs.length + "（" + pct + "%）" + (wrong ? " · 错题 " + wrong + " 题" : "") + "</div>" +
+          '<div class="progress-bar" style="margin:8px 0 14px"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+            '<button class="btn btn-primary btn-sm" data-type-seq="' + t + '">顺序练习</button>' +
+            '<button class="btn btn-sm" data-type-shuffle="' + t + '">乱序练习</button>' +
+          "</div>" +
+        "</section>";
+    });
+    return (
+      '<section class="hero"><div>' +
+        "<h1>分题型练习</h1>" +
+        "<p>只练一种题型：单选题 150 题、填空题 72 题、简答题 49 题、代码分析题 10 题。进入后还能按章节、状态和关键词继续筛选，进度与错题本和原来共用，不会丢失。</p>" +
+      "</div></section>" +
+      '<section class="modes-grid">' + cards + "</section>"
+    );
+  }
+
+  function bindTypePracticeEvents() {
+    document.querySelectorAll("[data-type-seq]").forEach(function (el) {
+      el.onclick = function () {
+        setView("seq", { resetFilters: true, type: el.getAttribute("data-type-seq"), resetIndex: true });
+      };
+    });
+    document.querySelectorAll("[data-type-shuffle]").forEach(function (el) {
+      el.onclick = function () {
+        setView("shuffle", { resetFilters: true, type: el.getAttribute("data-type-shuffle"), reshuffle: true });
+      };
+    });
+  }
+
   // ---------- PRACTICE VIEWS (seq / shuffle / mistakes / favorites) ----------
   function getPracticeContext(mode) {
     let list = [];
@@ -2195,13 +2255,13 @@ window.__SPRING_QUIZ_DATA__ = {"meta":{"title":"Spring 全栈期末复习习题�
       if (state.seqIndex >= list.length) state.seqIndex = Math.max(0, list.length - 1);
       idx = state.seqIndex;
       session = state.seqSession;
-      title = "顺序刷题";
+      title = state.filters.type !== "all" ? TYPE_META[state.filters.type].label + " · 顺序练习" : "顺序刷题";
     } else if (mode === "shuffle") {
       list = ensureShufflePool(false);
       if (state.shuffleIndex >= list.length) state.shuffleIndex = Math.max(0, list.length - 1);
       idx = state.shuffleIndex;
       session = state.shuffleSession;
-      title = "乱序刷题";
+      title = state.filters.type !== "all" ? TYPE_META[state.filters.type].label + " · 乱序练习" : "乱序刷题";
     } else if (mode === "mistakes") {
       list = getFilteredQuestions("mistakes");
       if (state.mistakesIndex >= list.length) state.mistakesIndex = Math.max(0, list.length - 1);
